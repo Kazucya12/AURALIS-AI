@@ -96,7 +96,7 @@ async function incrMany(items) { // items: [key, by, ttlDetik]
 const dayKey = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 async function stat(name, by) { try { const k = 'auralis:st:' + dayKey() + ':' + name, n = await kvCmd(by ? ['INCRBY', k, by] : ['INCR', k]); if (n === (by || 1)) await kvCmd(['EXPIRE', k, 40 * 86400]); } catch {} }
 // Batas token per 6 jam (perkiraan: 1 token per 4 karakter). Pro dihitung per lisensi, Gratis per akun (x-uid) + IP.
-const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 15000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 50000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 100000, TOK_WIN = 6 * 3600;
+const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 30000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 120000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 300000, TOK_WIN = 6 * 3600;
 const estTok = s => Math.ceil(String(s || '').length / 4);
 async function tokState(req, ip) {
   if (!PRO_SECRET || !KV_URL || !KV_TOKEN) return null;
