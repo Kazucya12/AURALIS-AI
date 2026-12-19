@@ -53,7 +53,7 @@ async function licInfo(req) {
     const k = await crypto.subtle.importKey('raw', _enc.encode(PRO_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
     if (!(await crypto.subtle.verify('HMAC', k, _unb64u(sig), _enc.encode(body)))) return null;
     const p = JSON.parse(new TextDecoder().decode(_unb64u(body)));
-    return p.p === 'pro' && p.e > Date.now() ? p : null;
+    return (p.p === 'pro' || p.p === 'max') && p.e > Date.now() ? p : null;
   } catch { return null; }
 }
 async function isPro(req) {
@@ -88,7 +88,7 @@ async function incrMany(items) { // items: [key, by, ttlDetik]
 const dayKey = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 async function stat(name, by) { try { const k = 'auralis:st:' + dayKey() + ':' + name, n = await kvCmd(by ? ['INCRBY', k, by] : ['INCR', k]); if (n === (by || 1)) await kvCmd(['EXPIRE', k, 40 * 86400]); } catch {} }
 // Batas token per 6 jam (perkiraan: 1 token per 4 karakter). Pro dihitung per lisensi, Gratis per akun (x-uid) + IP.
-const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 15000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 50000, TOK_WIN = 6 * 3600;
+const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 15000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 50000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 100000, TOK_WIN = 6 * 3600;
 const estTok = s => Math.ceil(String(s || '').length / 4);
 async function tokState(req, ip) {
   if (!PRO_SECRET || !KV_URL || !KV_TOKEN) return null;
@@ -97,7 +97,7 @@ async function tokState(req, ip) {
     const lic = await licInfo(req), uid = (req.headers.get('x-uid') || '').replace(/[^\w-]/g, '').slice(0, 40), who = lic ? 'L' + String(lic.c || lic.e) : 'I' + ip + (uid ? ':' + uid : '');
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', _enc.encode(who)));
     const key = 'auralis:tk:' + [...h.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join('');
-    const limit = lic ? TOK_PRO : TOK_FREE;
+    const limit = lic ? (lic.p === 'max' ? TOK_MAX : TOK_PRO) : TOK_FREE;
     const used = +(await kvCmd(['GET', key])) || 0;
     const ttl = used ? await kvCmd(['PTTL', key]) : -2;
     return { key, limit, used, reset: ttl > 0 ? ttl : TOK_WIN * 1000 };
