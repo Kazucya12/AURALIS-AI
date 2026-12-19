@@ -95,8 +95,8 @@ export default async function handler(req) {
       return J({ v: rec.v, d: rec.d, t: rec.t });
     }
 
-    if (req.method !== 'DELETE' && !(await isPro(req))) return J(PRO_ERR, 402);
-    const lic = await licInfo(req), limit = Math.min(Math.max(lic && lic.q ? lic.q : MAX, MAX), TOP);
+        const lic = await licInfo(req), FREE_B = +process.env.SYNC_FREE_BYTES || 300000;
+    const limit = (!PRO_SECRET || lic) ? Math.min(Math.max(lic && lic.q ? lic.q : MAX, lic && lic.p === 'max' ? MAX * 2 : MAX), TOP) : FREE_B;
     if (+req.headers.get('content-length') > limit + 4000) return E('Data terlalu besar untuk kuota penyimpanan kamu (' + Math.round(limit / 1000) + ' KB)', 413);
     let b; try { b = await req.json(); } catch { return E('Body tidak valid', 400); }
     if (!b || !HEX.test(b.id) || !HEX.test(b.ws)) return E('Permintaan tidak valid', 400);
