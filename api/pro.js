@@ -14,7 +14,7 @@ const KV_TOKEN = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_RES
 const SECRET = (process.env.PRO_SECRET || '').trim();
 const ADMIN = (process.env.PRO_ADMIN_KEY || '').trim();
 const TOKEN_DAYS = 7;
-const MAX_Q = 3e6;
+const MAX_Q = 0; // Max tidak lagi menambah penyimpanan sinkron: beda Pro dan Max hanya jatah token
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const enc = new TextEncoder();
 
