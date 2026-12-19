@@ -57,11 +57,11 @@ async function lic(req) {
     const k = await crypto.subtle.importKey('raw', enc.encode(PRO_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
     if (!(await crypto.subtle.verify('HMAC', k, unb64u(sig), enc.encode(body)))) return { pro: false };
     const p = JSON.parse(new TextDecoder().decode(unb64u(body)));
-    return p.p === 'pro' && p.e > Date.now() ? { pro: true, id: String(p.c || '') || null, who: 'L' + String(p.c || p.e) } : { pro: false };
+    return (p.p === 'pro' || p.p === 'max') && p.e > Date.now() ? { pro: true, max: p.p === 'max', id: String(p.c || '') || null, who: 'L' + String(p.c || p.e) } : { pro: false };
   } catch { return { pro: false }; }
 }
 
-const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 15000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 50000, TOK_WIN = 6 * 3600;
+const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 15000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 50000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 100000, TOK_WIN = 6 * 3600;
 const COST = { text: +process.env.GEN_TEXT_TOKENS || 50, image: +process.env.GEN_IMG_TOKENS || 500, edit: +process.env.GEN_EDIT_TOKENS || 800, video: +process.env.GEN_VIDEO_TOKENS || 6000 };
 const dayKey = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 async function tokKey(who) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(who))); return 'auralis:tk:' + [...h.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join(''); }
@@ -171,7 +171,7 @@ export default async function handler(req) {
   const LIMr = { text: num(C.textDaily, LIM.text), image: num(C.imgDaily, LIM.image), edit: num(C.editDaily, LIM.edit), video: num(C.vidDaily, LIM.video) };
   const CAPr = { text: num(C.capText, CAP.text), image: num(C.capImg, CAP.image), edit: num(C.capEdit, CAP.edit), video: num(C.capVid, CAP.video) };
   const COSTr = { text: num(C.textTok, COST.text), image: num(C.imgTok, COST.image), edit: num(C.editTok, COST.edit), video: num(C.vidTok, COST.video) };
-  const TF = num(C.tokFree, TOK_FREE), TP = num(C.tokPro, TOK_PRO), TW = num(C.winH, 6) * 3600;
+  const TF = num(C.tokFree, TOK_FREE), TP = num(C.tokPro, TOK_PRO), TM = num(C.tokMax, TOK_MAX), TW = num(C.winH, 6) * 3600;
 
   const L = await lic(req);
 
@@ -193,7 +193,7 @@ export default async function handler(req) {
   let tk = null;
   if (PRO_SECRET && KV_URL && KV_TOKEN) {
     try {
-      const key = await tokKey(L.who || 'I' + who), limit = L.pro ? TP : TF, used = +(await kv(['GET', key])) || 0;
+      const key = await tokKey(L.who || 'I' + who), limit = L.pro ? (L.max ? TM : TP) : TF, used = +(await kv(['GET', key])) || 0;
       if (used + COSTr[kind] > limit) {
         const ttl = used ? await kv(['PTTL', key]) : -2, mnt = Math.ceil((ttl > 0 ? ttl : TW * 1000) / 60000);
         return E(`Kuota token tidak cukup (butuh ${COSTr[kind]}). Reset dalam ${Math.floor(mnt / 60)} jam ${mnt % 60} menit.`, 429, 'quota');
