@@ -6,7 +6,7 @@ export const config = { runtime: 'edge' };
 
 const KV_URL = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
 const KV_TOKEN = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
-const MAX = +process.env.SYNC_MAX_BYTES || 900000;
+const MAX = +process.env.SYNC_MAX_BYTES || 1500000;
 const CH = 700000, TOP = 4000000; // potongan per kunci (batas permintaan Upstash) dan batas atas (batas isi permintaan Vercel)
 const HEX = /^[0-9a-f]{64}$/;
 
@@ -95,7 +95,7 @@ export default async function handler(req) {
       return J({ v: rec.v, d: rec.d, t: rec.t });
     }
 
-        const lic = await licInfo(req), FREE_B = +process.env.SYNC_FREE_BYTES || 300000;
+        const lic = await licInfo(req), FREE_B = +process.env.SYNC_FREE_BYTES || 500000;
     const limit = (!PRO_SECRET || lic) ? Math.min(Math.max(lic && lic.q ? lic.q : MAX, lic && lic.p === 'max' ? MAX * 2 : MAX), TOP) : FREE_B;
     if (+req.headers.get('content-length') > limit + 4000) return E('Data terlalu besar untuk kuota penyimpanan kamu (' + Math.round(limit / 1000) + ' KB)', 413);
     let b; try { b = await req.json(); } catch { return E('Body tidak valid', 400); }
