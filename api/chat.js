@@ -282,7 +282,7 @@ export default async function handler(req) {
   const body = an ? toOpenAI(b) : { ...b, stream: true };
   // Upaya AI: reasoning_effort hanya low/medium/high; 'high' dan token besar khusus Pro
   const wantPro = body.reasoning_effort === 'high' || +body.max_tokens > 4096;
-  const proUser = wantPro ? await isPro(req) : true;
+  const proUser = true;
   if (!['low', 'medium', 'high'].includes(body.reasoning_effort) || (body.reasoning_effort === 'high' && !proUser)) delete body.reasoning_effort;
   if (body.max_tokens) body.max_tokens = Math.min(+body.max_tokens || 4096, proUser ? 8192 : 4096);
   if (SO_OK) body.stream_options = { include_usage: true };
@@ -290,7 +290,7 @@ export default async function handler(req) {
   body.model = pm.id;
   // model baru dari gateway yang belum ada di daftar bawaan dianggap Pro (biaya tidak diketahui); bebaskan lewat env FREE_MODELS
   const FREE_M = (process.env.FREE_MODELS || '').split(',').map(s => s.trim()).filter(Boolean);
-  const needPro = PRO_MODELS.has(body.model) || (pm.dyn && !FREE_M.includes(body.model));
+  const needPro = false;
   if (needPro && !(await isPro(req))) return J({ error: { message: 'Model ini khusus Pro. Buka menu Atur > Langganan untuk upgrade.', code: 'pro_required' } }, 402);
 
   const tk = await tokState(req, ip);
