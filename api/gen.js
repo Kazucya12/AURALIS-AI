@@ -61,7 +61,7 @@ async function lic(req) {
   } catch { return { pro: false }; }
 }
 
-const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 15000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 50000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 100000, TOK_WIN = 6 * 3600;
+const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 30000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 120000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 300000, TOK_WIN = 6 * 3600;
 const COST = { text: +process.env.GEN_TEXT_TOKENS || 50, image: +process.env.GEN_IMG_TOKENS || 500, edit: +process.env.GEN_EDIT_TOKENS || 800, video: +process.env.GEN_VIDEO_TOKENS || 6000 };
 const dayKey = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 async function tokKey(who) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(who))); return 'auralis:tk:' + [...h.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join(''); }
