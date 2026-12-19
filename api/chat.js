@@ -18,6 +18,13 @@ const MAP = {
   'deepseek-chat': 'deepseek-v4-flash', 'deepseek-reasoner': 'deepseek-v4-pro',
   'llama-3.3-70b-versatile': 'glm-5.3-flash', 'mistral-large-latest': 'glm-5.3', 'grok-4': 'kimi-k3',
 };
+// Pengganti terdekat bila model dinonaktifkan/tidak ada di gateway (urut dicoba)
+const FALLBACK = {
+  'claude-opus-5-5': ['claude-opus-5', 'claude-sonnet-5-5'], 'claude-sonnet-5-5': ['claude-opus-5'],
+  'gpt-5.6': ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-sol'], 'gpt-5.6-luna': ['gpt-6-luna', 'gpt-5.6-sol'],
+  'kimi-k3': ['kimi-k3-mod', 'kimi-k2.8'], 'deepseek-v4-pro': ['deepseek-v4-pro-0813', 'deepseek-v4.1-flash'],
+  'deepseek-v4-flash': ['deepseek-v4-flash-0731', 'deepseek-v4.1-flash'],
+};
 const GW_IDS = new Set([...Object.values(MAP), ...EXTRA]);
 
 // Daftar model asli dari gateway (di-cache 10 menit), supaya model baru (mis. GPT Argon) langsung bisa dipakai tanpa ubah kode
@@ -36,7 +43,8 @@ async function pickModel(m, gwKey) {
   if (GW_IDS.has(m)) return { id: m, dyn: false };      // ID Dattio langsung
   if (MAP[m]) return { id: MAP[m], dyn: false };
   if (typeof m === 'string' && m && (await gwModels(gwKey)).includes(m)) return { id: m, dyn: true }; // model baru dari gateway
-  return { id: DEFAULT_GW_MODEL, dyn: false };           // "auto" / tidak dikenal -> default
+  const ms = await gwModels(gwKey);                      // "auto" / tidak dikenal -> default (yang ada di gateway)
+  return { id: ms.length && !ms.includes(DEFAULT_GW_MODEL) ? (ms.includes('glm-5.3') ? 'glm-5.3' : DEFAULT_GW_MODEL) : DEFAULT_GW_MODEL, dyn: false };
 }
 
 
@@ -301,7 +309,7 @@ export default async function handler(req) {
   if (KV_URL && KV_TOKEN) await Promise.all([stat('chat'), stat('m:' + String(body.model).slice(0, 40))]);
   const inTok = estTok(JSON.stringify(b.messages).replace(/data:[^"]{200,}/g, 'x')) + (JSON.stringify(b.messages).includes('image_url') ? 800 : 0);
 
-  let r;
+  let r, usedAlt;
   // Vercel Edge memutus bila byte pertama belum datang sekitar 25 dtk. Putus lebih dulu agar pesan errornya jelas dan tidak dihitung.
   const gc = new AbortController(), gt = setTimeout(() => gc.abort(), 23000);
   const callGw = () => fetch(GW_URL, {
@@ -316,6 +324,17 @@ export default async function handler(req) {
     // Beberapa model menolak parameter upaya: coba lagi tanpa reasoning_effort, lalu tanpa max_tokens
     if (r.status === 400 && body.reasoning_effort) { delete body.reasoning_effort; r = await callGw(); }
     if (r.status === 400 && b.max_tokens && body.max_tokens) { delete body.max_tokens; r = await callGw(); }
+    // Model dinonaktifkan / tidak ditemukan di gateway: coba pengganti terdekat lalu model cadangan
+    const dead = async x => [400, 403, 404, 503].includes(x.status) && /model_disabled|disabled|not found|does not exist|unknown model|no available/i.test(await x.clone().text().catch(() => ''));
+    if (!r.ok && await dead(r)) {
+      for (const alt of [...(FALLBACK[body.model] || []), 'glm-5.3', 'deepseek-v4-flash']) {
+        if (alt === body.model) continue;
+        const prev = body.model; body.model = alt;
+        const r3 = await callGw();
+        if (r3.ok) { r = r3; usedAlt = alt; break; }
+        body.model = prev;
+      }
+    }
   } catch {
     clearTimeout(gt);
     return gc.signal.aborted
@@ -326,6 +345,7 @@ export default async function handler(req) {
 
   let src = r.body;
   const extra = {};
+  if (usedAlt) extra['x-model-used'] = usedAlt;
   const tc = tk || (KV_URL && KV_TOKEN ? { key: null } : null);
   if (tc) { tc.model = String(body.model).slice(0, 40); tc.feat = ['chat', 'sug', 'mem', 'cls', 'sum'].includes(d.f) ? d.f : 'chat'; } // fitur pemanggil, untuk statistik admin
   if (tc && r.ok && src) { src = countStream(src, tc, inTok); if (tk) { extra['x-tok-used'] = String(tk.used + inTok); extra['x-tok-limit'] = String(tk.limit); extra['x-tok-reset'] = String(tk.reset); } }
