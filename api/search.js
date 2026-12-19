@@ -155,8 +155,7 @@ export default async function handler(req) {
 
   // Mode multi/deep khusus Pro; pengguna gratis otomatis dibuat basic
   let mode = ['basic', 'multi', 'deep'].includes(u.searchParams.get('mode')) ? u.searchParams.get('mode') : 'basic';
-  if (!pro) mode = 'basic';
-  if (mode === 'deep' && await overLimit('deep', who, LIM.deep)) mode = 'multi';
+    if (mode === 'deep' && await overLimit('deep', who, LIM.deep)) mode = 'multi';
   if (await overLimit(pro ? 'pro' : 'free', who, pro ? LIM.pro : LIM.free)) return E('Batas pencarian web hari ini tercapai (' + (pro ? LIM.pro : LIM.free) + '/hari). Coba lagi besok.', 429);
 
   const cfg = CFG[mode], news = NEWS.test(q);
