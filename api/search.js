@@ -63,7 +63,7 @@ async function overLimit(kind, who, lim) {
   return memLimited(kind + who, lim);
 }
 
-const NEWS = /\b(berita|terbaru|terkini|hari ini|kemarin|minggu ini|barusan|breaking|skor|klasemen|hasil pertandingan|viral|trending|news|latest|today|yesterday)\b/i;
+const NEWS = /\b(berita|hari ini|kemarin|minggu ini|barusan|breaking|skor|klasemen|hasil pertandingan|viral|trending|news|today|yesterday)\b/i;
 const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
 const norm = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, ''); } catch { return u; } };
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
@@ -168,7 +168,9 @@ export default async function handler(req) {
       if (BRV && (mode !== 'basic' || !TAV)) jobs.push(brave(qq, cfg, news, ac.signal).catch(() => []));
     }
     const lists = await Promise.all(jobs);
-    const results = merge(lists, cfg.results, cfg.snippet);
+    let results = merge(lists, cfg.results, cfg.snippet);
+    // mode berita kosong -> ulang sebagai pencarian umum
+    if (!results.length && news) results = merge([await (TAV ? tavily(q, cfg, false, ac.signal) : brave(q, cfg, false, ac.signal)).catch(() => [])], cfg.results, cfg.snippet);
     return J({ results, mode, queries, news });
   } catch {
     return E('Pencarian gagal atau terlalu lama', 504);
