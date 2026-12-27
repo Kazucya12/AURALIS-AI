@@ -96,7 +96,7 @@ async function incrMany(items) { // items: [key, by, ttlDetik]
 const dayKey = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 async function stat(name, by) { try { const k = 'auralis:st:' + dayKey() + ':' + name, n = await kvCmd(by ? ['INCRBY', k, by] : ['INCR', k]); if (n === (by || 1)) await kvCmd(['EXPIRE', k, 40 * 86400]); } catch {} }
 // Batas token per 6 jam (perkiraan: 1 token per 4 karakter). Pro dihitung per lisensi, Gratis per akun (x-uid) + IP.
-const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 30000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 120000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 300000, TOK_WIN = 6 * 3600;
+const TOK_FREE = +process.env.TOKEN_LIMIT_FREE || 30000, TOK_PRO = +process.env.TOKEN_LIMIT_PRO || 120000, TOK_MAX = +process.env.TOKEN_LIMIT_MAX || 300000, TOK_WIN = 5 * 3600, WEEK = 7 * 86400, WEEK_X = +process.env.TOKEN_WEEK_X || 10;
 const estTok = s => Math.ceil(String(s || '').length / 4);
 async function tokState(req, ip) {
   if (!PRO_SECRET || !KV_URL || !KV_TOKEN) return null;
@@ -108,6 +108,8 @@ async function tokState(req, ip) {
     const limit = lic ? (lic.p === 'max' ? TOK_MAX : TOK_PRO) : TOK_FREE;
     const used = +(await kvCmd(['GET', key])) || 0;
     const ttl = used ? await kvCmd(['PTTL', key]) : -2;
+    const wk = +(await kvCmd(['GET', key + ':w'])) || 0;
+    if (wk >= limit * WEEK_X) { const w = await kvCmd(['PTTL', key + ':w']); return { key, limit, used: limit, reset: w > 0 ? w : WEEK * 1000 }; }
     return { key, limit, used, reset: ttl > 0 ? ttl : TOK_WIN * 1000 };
   } catch { return null; }
 }
@@ -116,11 +118,13 @@ async function tokAdd(st, n) {
   n = Math.round(n);
   if (!st || !n) return;
   const d = dayKey(), it = [];
-  if (st.key) it.push([st.key, n, TOK_WIN]); // kuota pengguna (hanya bila sistem Pro aktif)
+  if (st.key) it.push([st.key, n, TOK_WIN]); // kuota sesi 5 jam (hanya bila sistem Pro aktif)
+  const wi = it.length; if (st.key) it.push([st.key + ':w', n, WEEK]); // kuota mingguan
   it.push(['auralis:st:' + d + ':tok', n, 40 * 86400], ['auralis:st:' + d + ':tm:' + (st.model || 'unknown'), n, 40 * 86400], ['auralis:st:' + d + ':tf:' + (st.feat || 'chat'), n, 40 * 86400]);
   try {
     const res = await incrMany(it);
     if (st.key && res[0] < 0) await kvCmd(['SET', st.key, 0, 'EX', TOK_WIN]);
+    if (st.key && res[wi] < 0) await kvCmd(['SET', st.key + ':w', 0, 'EX', WEEK]);
   } catch {}
 }
 // Hitung token: perkiraan (karakter/4) selama streaming, lalu dikoreksi dengan angka `usage` asli dari gateway di akhir stream bila ada.
