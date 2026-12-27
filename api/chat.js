@@ -304,6 +304,7 @@ export default async function handler(req) {
   if (body.max_tokens) body.max_tokens = Math.min(+body.max_tokens || 4096, proUser ? 8192 : 4096);
   if (SO_OK) body.stream_options = { include_usage: true };
   const pm = await pickModel(b.model, gwKey);
+  if (d.strict && pm.id !== b.model && !MAP[b.model]) return J({ error: { message: 'Model ' + b.model + ' sedang tidak tersedia di gateway. Pilih model lain.' } }, 400);
   body.model = pm.id;
   // model baru dari gateway yang belum ada di daftar bawaan dianggap Pro (biaya tidak diketahui); bebaskan lewat env FREE_MODELS
   const FREE_M = (process.env.FREE_MODELS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -337,7 +338,7 @@ export default async function handler(req) {
     if (r.status === 400 && b.max_tokens && body.max_tokens) { delete body.max_tokens; r = await callGw(); }
     // Model dinonaktifkan / tidak ditemukan di gateway: coba pengganti terdekat lalu model cadangan
     const dead = async x => [400, 403, 404, 503].includes(x.status) && /model_disabled|disabled|not found|does not exist|unknown model|no available/i.test(await x.clone().text().catch(() => ''));
-    if (!r.ok && await dead(r)) {
+    if (!d.strict && !r.ok && await dead(r)) {
       const known = await gwModels(gwKey);
       for (const alt of [...(FALLBACK[body.model] || []), 'glm-5.3', 'deepseek-v4-flash'].filter(x => !known.length || known.includes(x))) {
         if (alt === body.model) continue;
