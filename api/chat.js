@@ -243,7 +243,7 @@ export default async function handler(req) {
 
   if (req.method === 'GET') {
     const u = new URL(req.url);
-    if (u.searchParams.get('debug') === '1') {
+    if (process.env.DEBUG_KEY && u.searchParams.get('debug') === process.env.DEBUG_KEY) {
       if (limited(ip)) return J({ error: 'Terlalu banyak permintaan' }, 429);
       if (!gwKey) return J({ error: 'QWEN_API_KEY kosong di server' });
       const out = { gateway_url: GW_URL, default_model: DEFAULT_GW_MODEL, extra_models: EXTRA };
@@ -309,9 +309,11 @@ export default async function handler(req) {
   if (KV_URL && KV_TOKEN) await Promise.all([stat('chat'), stat('m:' + String(body.model).slice(0, 40))]);
   const inTok = estTok(JSON.stringify(b.messages).replace(/data:[^"]{200,}/g, 'x')) + (JSON.stringify(b.messages).includes('image_url') ? 800 : 0);
 
+  const gc = new AbortController();
+  const run = async () => {
   let r, usedAlt;
   // Vercel Edge memutus bila byte pertama belum datang sekitar 25 dtk. Putus lebih dulu agar pesan errornya jelas dan tidak dihitung.
-  const gc = new AbortController(), gt = setTimeout(() => gc.abort(), 23000);
+  const gt = setTimeout(() => gc.abort(), 150000);
   const callGw = () => fetch(GW_URL, {
     method: 'POST', signal: gc.signal,
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + gwKey },
@@ -338,7 +340,7 @@ export default async function handler(req) {
   } catch {
     clearTimeout(gt);
     return gc.signal.aborted
-      ? J({ error: { message: 'Model terlalu lama merespons (lebih dari 23 detik). Coba lagi, pilih model yang lebih cepat, atau turunkan Upaya.', code: 'slow' } }, 504)
+      ? J({ error: { message: 'Model terlalu lama merespons (lebih dari 150 detik). Coba lagi, pilih model yang lebih cepat, atau turunkan Upaya.', code: 'slow' } }, 504)
       : J({ error: { message: 'Gateway tidak bisa dihubungi' } }, 502);
   }
   clearTimeout(gt);
@@ -354,4 +356,40 @@ export default async function handler(req) {
     status: r.status,
     headers: { ...cors, ...extra, 'content-type': convert ? 'text/event-stream' : (r.headers.get('content-type') || 'text/event-stream'), 'cache-control': 'no-store' },
   });
+  };
+  // Model yang cepat dijawab seperti biasa. Model lambat: buka stream dulu (Vercel Edge wajib kirim byte pertama sekitar 25 dtk),
+  // kirim tanda "masih menunggu", lalu teruskan jawaban gateway begitu datang.
+  const job = run();
+  let wait;
+  const early = await Promise.race([job, new Promise(ok => { wait = setTimeout(ok, 12000, null); })]);
+  clearTimeout(wait);
+  if (early) return early;
+  const enc = new TextEncoder();
+  let ping, rd;
+  const stream = new ReadableStream({
+    async start(c) {
+      const beat = () => c.enqueue(enc.encode(': tunggu\n\n'));
+      const fail = m => c.enqueue(enc.encode('data: ' + JSON.stringify({ error: { message: m } }) + '\n\n'));
+      beat();
+      ping = setInterval(beat, 8000);
+      try {
+        const res = await job;
+        clearInterval(ping);
+        if (!res.ok) {
+          let m = 'Model gagal menjawab (' + res.status + ')';
+          try { m = (await res.json()).error.message || m; } catch {}
+          fail(m);
+        } else {
+          rd = res.body.getReader();
+          for (;;) { const { done, value } = await rd.read(); if (done) break; c.enqueue(value); }
+        }
+        c.close();
+      } catch {
+        clearInterval(ping);
+        try { fail('Sambungan ke model terputus'); c.close(); } catch {}
+      }
+    },
+    cancel() { clearInterval(ping); gc.abort(); if (rd) rd.cancel().catch(() => {}); },
+  });
+  return new Response(stream, { headers: { ...cors, 'content-type': 'text/event-stream', 'cache-control': 'no-store' } });
 }
