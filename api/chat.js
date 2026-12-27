@@ -12,7 +12,7 @@ const DEFAULT_GW_MODEL = (process.env.GATEWAY_MODEL || '').trim() || 'glm-5.3';
 // Nama di dropdown -> model Dattio
 const MAP = {
   'qwen-plus': 'glm-5.3', 'qwen-max': 'deepseek-v4-pro', 'qwen-turbo': 'glm-5.3-flash', 'qwen-vl-plus': 'deepseek-v4-flash-vision-exp',
-  'claude-opus-5-5': 'claude-opus-5-5', 'claude-sonnet-5-5': 'claude-sonnet-5-5', 'claude-haiku-5-5': 'claude-sonnet-5-5',
+  'claude-opus-5-5': 'claude-opus-5-5', 'claude-sonnet-5-5': 'claude-sonnet-5',
   'gpt-5': 'gpt-5.6', 'gpt-5-mini': 'gpt-5.6-luna', 'gpt-4o': 'gpt-5.6', 'gpt-4o-mini': 'gpt-5.6-luna',
   'gemini-2.5-pro': 'glm-5.3', 'gemini-2.5-flash': 'glm-5.3-flash',
   'deepseek-chat': 'deepseek-v4-flash', 'deepseek-reasoner': 'deepseek-v4-pro',
@@ -20,7 +20,7 @@ const MAP = {
 };
 // Pengganti terdekat bila model dinonaktifkan/tidak ada di gateway (urut dicoba)
 const FALLBACK = {
-  'claude-opus-5-5': ['claude-opus-5', 'claude-sonnet-5-5'], 'claude-sonnet-5-5': ['claude-opus-5'],
+  'claude-opus-5-5': ['claude-opus-5', 'claude-sonnet-5'], 'claude-sonnet-5': ['claude-opus-5'],
   'gpt-5.6': ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-sol'], 'gpt-5.6-luna': ['gpt-6-luna', 'gpt-5.6-sol'],
   'kimi-k3': ['kimi-k3-mod', 'kimi-k2.8'], 'deepseek-v4-pro': ['deepseek-v4-pro-0813', 'deepseek-v4.1-flash'],
   'deepseek-v4-flash': ['deepseek-v4-flash-0731', 'deepseek-v4.1-flash'],
@@ -39,7 +39,12 @@ async function gwModels(gwKey) {
   } catch {}
   return MC.ids;
 }
+// Jangan pernah mengirim nama model yang tidak terdaftar: sebagian gateway memberi penalti.
 async function pickModel(m, gwKey) {
+  const p = await pickRaw(m, gwKey), ms = await gwModels(gwKey);
+  return ms.length && !ms.includes(p.id) ? { id: 'glm-5.3', dyn: false } : p;
+}
+async function pickRaw(m, gwKey) {
   if (GW_IDS.has(m)) return { id: m, dyn: false };      // ID Dattio langsung
   if (MAP[m]) return { id: MAP[m], dyn: false };
   if (typeof m === 'string' && m && (await gwModels(gwKey)).includes(m)) return { id: m, dyn: true }; // model baru dari gateway
@@ -70,7 +75,7 @@ async function isPro(req) {
 }
 const PRO_ERR = { error: { message: 'Fitur ini khusus Pro. Buka menu Atur > Langganan untuk upgrade.', code: 'pro_required' } };
 
-const PRO_MODELS = new Set((process.env.PRO_MODELS || 'claude-opus-5-5,claude-sonnet-5-5,gpt-5.6,gpt-5.6-luna,kimi-k3').split(',').map(s => s.trim()).filter(Boolean));
+const PRO_MODELS = new Set((process.env.PRO_MODELS || 'claude-opus-5-5,claude-sonnet-5,gpt-5.6,gpt-5.6-luna,kimi-k3').split(',').map(s => s.trim()).filter(Boolean));
 
 const KV_URL = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
 const KV_TOKEN = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
@@ -333,7 +338,8 @@ export default async function handler(req) {
     // Model dinonaktifkan / tidak ditemukan di gateway: coba pengganti terdekat lalu model cadangan
     const dead = async x => [400, 403, 404, 503].includes(x.status) && /model_disabled|disabled|not found|does not exist|unknown model|no available/i.test(await x.clone().text().catch(() => ''));
     if (!r.ok && await dead(r)) {
-      for (const alt of [...(FALLBACK[body.model] || []), 'glm-5.3', 'deepseek-v4-flash']) {
+      const known = await gwModels(gwKey);
+      for (const alt of [...(FALLBACK[body.model] || []), 'glm-5.3', 'deepseek-v4-flash'].filter(x => !known.length || known.includes(x))) {
         if (alt === body.model) continue;
         const prev = body.model; body.model = alt;
         const r3 = await callGw();
