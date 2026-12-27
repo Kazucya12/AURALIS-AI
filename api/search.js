@@ -19,7 +19,7 @@ const READY = !!(TAV || BRV);
 const enc = new TextEncoder();
 
 const CFG = {
-  basic: { queries: 1, results: 5, snippet: 400, depth: 'basic', ms: 6000 },
+  basic: { queries: 1, results: 8, snippet: 400, depth: 'basic', ms: 6000 },
   multi: { queries: 3, results: 8, snippet: 600, depth: 'advanced', ms: 13000 },
   deep: { queries: 5, results: 12, snippet: 900, depth: 'advanced', ms: 21000 },
 };
@@ -164,8 +164,8 @@ export default async function handler(req) {
     const queries = await planQueries(q, cfg.queries);
     const jobs = [];
     for (const qq of queries) {
-      if (TAV) jobs.push(tavily(qq, cfg, news, ac.signal).catch(() => (BRV && mode === 'basic' ? brave(qq, cfg, news, ac.signal).catch(() => []) : [])));
-      if (BRV && (mode !== 'basic' || !TAV)) jobs.push(brave(qq, cfg, news, ac.signal).catch(() => []));
+      if (TAV) jobs.push(tavily(qq, cfg, news, ac.signal).catch(() => []));
+      if (BRV) jobs.push(brave(qq, cfg, news, ac.signal).catch(() => []));
     }
     const lists = await Promise.all(jobs);
     let results = merge(lists, cfg.results, cfg.snippet);
