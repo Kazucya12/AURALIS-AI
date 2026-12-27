@@ -12,20 +12,15 @@ const DEFAULT_GW_MODEL = (process.env.GATEWAY_MODEL || '').trim() || 'glm-5.3';
 // Nama di dropdown -> model Dattio
 const MAP = {
   'qwen-plus': 'glm-5.3', 'qwen-max': 'deepseek-v4-pro', 'qwen-turbo': 'glm-5.3-flash', 'qwen-vl-plus': 'deepseek-v4-flash-vision-exp',
-  'claude-opus-5-5': 'claude-opus-5-5', 'claude-sonnet-5-5': 'claude-sonnet-5',
-  'gpt-5': 'gpt-5.6', 'gpt-5-mini': 'gpt-5.6-luna', 'gpt-4o': 'gpt-5.6', 'gpt-4o-mini': 'gpt-5.6-luna',
-  'gemini-2.5-pro': 'glm-5.3', 'gemini-2.5-flash': 'glm-5.3-flash',
   'deepseek-chat': 'deepseek-v4-flash', 'deepseek-reasoner': 'deepseek-v4-pro',
-  'llama-3.3-70b-versatile': 'glm-5.3-flash', 'mistral-large-latest': 'glm-5.3', 'grok-4': 'kimi-k3',
 };
-// Pengganti terdekat bila model dinonaktifkan/tidak ada di gateway (urut dicoba)
+// Pengganti (hanya untuk pilihan Auto) bila model sedang nonaktif
 const FALLBACK = {
-  'claude-opus-5-5': ['claude-opus-5', 'claude-sonnet-5'], 'claude-sonnet-5': ['claude-opus-5'],
-  'gpt-5.6': ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-sol'], 'gpt-5.6-luna': ['gpt-6-luna', 'gpt-5.6-sol'],
-  'kimi-k3': ['kimi-k3-mod', 'kimi-k2.8'], 'deepseek-v4-pro': ['deepseek-v4-pro-0813', 'deepseek-v4.1-flash'],
-  'deepseek-v4-flash': ['deepseek-v4-flash-0731', 'deepseek-v4.1-flash'],
+  'deepseek-v4-pro': ['deepseek-v4.1-flash'], 'deepseek-v4-flash': ['deepseek-v4-flash-0731', 'deepseek-v4.1-flash'],
 };
-const GW_IDS = new Set([...Object.values(MAP), ...EXTRA]);
+// Model aktif di katalog Dattio
+const IDS = ['glm-5.3', 'deepseek-v4-flash', 'deepseek-v4-flash-0731', 'deepseek-v4-mod', 'deepseek-v4-pro', 'glm-5.2', 'glm-5.2-mod', 'glm-5.3-mod', 'glm-5.3-uncensored', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'deepseek-v4-flash-vision-exp', 'deepseek-v4.1-flash', 'deepseek-v4.1-flash-1017', 'deepseek-v4.1-flash-1017-mod', 'deepseek-v4.1-flash-1214', 'deepseek-v4.1-flash-mod', 'glm-5.3-flash', 'glm-5.3-flash-mod', 'kimi-k2.8', 'mimo-v2.5-pro', 'mimo-v2.6-flash', 'mimo-v2.6-pro'];
+const GW_IDS = new Set([...IDS, ...EXTRA]);
 
 // Daftar model asli dari gateway (di-cache 10 menit), supaya model baru (mis. GPT Argon) langsung bisa dipakai tanpa ubah kode
 let MC = { t: 0, ids: [] };
@@ -75,7 +70,7 @@ async function isPro(req) {
 }
 const PRO_ERR = { error: { message: 'Fitur ini khusus Pro. Buka menu Atur > Langganan untuk upgrade.', code: 'pro_required' } };
 
-const PRO_MODELS = new Set((process.env.PRO_MODELS || 'claude-opus-5-5,claude-sonnet-5,gpt-5.6,gpt-5.6-luna,kimi-k3').split(',').map(s => s.trim()).filter(Boolean));
+const PRO_MODELS = new Set((process.env.PRO_MODELS || '').split(',').map(s => s.trim()).filter(Boolean));
 
 const KV_URL = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
 const KV_TOKEN = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
