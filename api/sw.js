@@ -1,6 +1,6 @@
 // Service worker Auralis AI: cangkang aplikasi tersimpan agar bisa dibuka offline. Permintaan /api/* tidak pernah disimpan.
-const V = 'auralis-v3';
-const SHELL = ['/', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const V = 'auralis-v5';
+const SHELL = ['/', 'manifest.json', 'fitur.js', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
