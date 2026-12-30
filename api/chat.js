@@ -105,7 +105,8 @@ async function tokState(req, ip) {
     const lic = await licInfo(req), uid = (req.headers.get('x-uid') || '').replace(/[^\w-]/g, '').slice(0, 40), who = lic ? 'L' + String(lic.c || lic.e) : 'I' + ip + (uid ? ':' + uid : '');
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', _enc.encode(who)));
     const key = 'auralis:tk:' + [...h.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join('');
-    const limit = lic ? (lic.p === 'max' ? TOK_MAX : TOK_PRO) : TOK_FREE;
+    const cfg = JSON.parse((await kvCmd(['GET', 'auralis:cfg'])) || '{}');
+    const limit = lic ? (lic.p === 'max' ? +cfg.tokMax || TOK_MAX : +cfg.tokPro || TOK_PRO) : +cfg.tokFree || TOK_FREE;
     const used = +(await kvCmd(['GET', key])) || 0;
     const ttl = used ? await kvCmd(['PTTL', key]) : -2;
     const wk = +(await kvCmd(['GET', key + ':w'])) || 0;
@@ -303,7 +304,7 @@ export default async function handler(req) {
   body.model = pm.id;
   // model baru dari gateway yang belum ada di daftar bawaan dianggap Pro (biaya tidak diketahui); bebaskan lewat env FREE_MODELS
   const FREE_M = (process.env.FREE_MODELS || '').split(',').map(s => s.trim()).filter(Boolean);
-  const needPro = false;
+  const needPro = PRO_MODELS.has(body.model);
   if (needPro && !(await isPro(req))) return J({ error: { message: 'Model ini khusus Pro. Buka menu Atur > Langganan untuk upgrade.', code: 'pro_required' } }, 402);
 
   const tk = await tokState(req, ip);
