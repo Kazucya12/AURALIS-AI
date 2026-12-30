@@ -29,7 +29,7 @@ async function isPro(req) {
     const k = await crypto.subtle.importKey('raw', _enc.encode(PRO_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
     if (!(await crypto.subtle.verify('HMAC', k, _unb64u(sig), _enc.encode(body)))) return false;
     const p = JSON.parse(new TextDecoder().decode(_unb64u(body)));
-    return p.p === 'pro' && p.e > Date.now();
+    return (p.p === 'pro' || p.p === 'max') && p.e > Date.now();
   } catch { return false; }
 }
 
