@@ -1,6 +1,7 @@
 // Vercel Edge Function: proxy khusus gateway Dattio.
 // Env yang dipakai: QWEN_API_KEY (wajib), QWEN_BASE_URL (URL gateway), GATEWAY_MODEL (opsional, default model),
 // QWEN_EXTRA_MODELS (opsional), ALLOWED_ORIGINS (opsional), RATE_LIMIT (opsional).
+import { pakaiSkill } from './_skills.js';
 export const config = { runtime: 'edge' };
 
 const GW_URL = (process.env.QWEN_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1')
@@ -293,6 +294,8 @@ export default async function handler(req) {
 
   const an = d.p === 'anthropic';
   const body = an ? toOpenAI(b) : { ...b, stream: true };
+  // Skill hanya untuk chat biasa, bukan panggilan latar (saran, memori, ringkasan)
+  if (!d.f || d.f === 'chat') body.messages = pakaiSkill(body.messages);
   // Upaya AI: reasoning_effort hanya low/medium/high; 'high' dan token besar khusus Pro
   const wantPro = body.reasoning_effort === 'high' || +body.max_tokens > 4096;
   const proUser = true;
